@@ -54,7 +54,7 @@ The database and logic live in one module (`food_tracker.py`) that both the web 
 You need Python 3.8 or newer.
 
 ```bash
-git clone https://github.com/<your-username>/food-waste-tracker.git
+git clone https://github.com/palakmeshram2006./food-waste-tracker.git
 cd food-waste-tracker
 pip install -r requirements.txt
 python app.py
