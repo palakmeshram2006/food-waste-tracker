@@ -1,0 +1,16 @@
+# Your personal pantry data - never upload this
+food.db
+
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Editor / OS
+.vscode/
+.DS_Store
+Thumbs.db

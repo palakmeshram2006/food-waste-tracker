@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Food Expiry Tracker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='scan.js') }}" defer></script>
+</head>
+<body>
+  <header>
+    <h1>🥗 Food Expiry &amp; Waste Tracker</h1>
+    <p>Use food before it expires. Waste less, save money.</p>
+  </header>
+
+  <main>
+    {% if error %}
+      <div class="error">{{ error }}</div>
+    {% endif %}
+
+    <section class="stats">
+      <div class="stat"><span>{{ items|length }}</span>Items in pantry</div>
+      <div class="stat warn"><span>{{ urgent_count }}</span>Use first</div>
+      <div class="stat good"><span>{{ used }}</span>Used</div>
+      <div class="stat bad"><span>{{ wasted }}</span>Wasted ({{ waste_rate }}%)</div>
+      <div class="stat bad"><span>{{ currency }}{{ "%.0f"|format(cost.wasted_month) }}</span>Wasted this month</div>
+      <div class="stat bad"><span>{{ currency }}{{ "%.0f"|format(cost.wasted_total) }}</span>Wasted all-time</div>
+    </section>
+
+    <section class="card">
+      <h2>Add an item</h2>
+
+      <div class="scan-row">
+        <input id="barcode-input" inputmode="numeric" placeholder="Barcode number (optional)" aria-label="Barcode number">
+        <button type="button" id="lookup-btn" class="secondary">Look up</button>
+        <button type="button" id="scan-btn" class="secondary">📷 Scan</button>
+      </div>
+      <video id="scan-video" playsinline muted hidden></video>
+      <p id="scan-msg" class="hint"></p>
+
+      <form action="{{ url_for('add') }}" method="post" class="add-form">
+        <input id="item-name" name="name" placeholder="Item (e.g. milk)" required>
+        <input name="quantity" type="number" min="1" value="1" aria-label="Quantity">
+        <input name="price" type="number" min="0" step="0.01" placeholder="Price {{ currency }} (optional)" aria-label="Total price paid">
+        <input name="expiry" placeholder="YYYY-MM-DD or days (e.g. 5)" required>
+        <button type="submit">Add</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Your pantry</h2>
+      {% if items %}
+      <table>
+        <thead>
+          <tr><th>Item</th><th>Qty</th><th>Price</th><th>Expiry</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr class="{{ item.css }}">
+            <td>{{ item.name|capitalize }}</td>
+            <td>{{ item.quantity }}</td>
+            <td>{% if item.price %}{{ currency }}{{ "%.0f"|format(item.price) }}{% else %}-{% endif %}</td>
+            <td>{{ item.expiry_date }}</td>
+            <td>{{ item.status_text }}</td>
+            <td class="actions">
+              <form action="{{ url_for('mark', item_id=item.id, status='used') }}" method="post">
+                <button class="small ok">Used</button>
+              </form>
+              <form action="{{ url_for('mark', item_id=item.id, status='wasted') }}" method="post">
+                <button class="small no">Wasted</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+        <p class="empty">Your pantry is empty. Add your first item above!</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>What can I cook?</h2>
+      {% if can_cook or almost %}
+        {% if can_cook %}
+          <h3>Ready to cook now</h3>
+          <ul class="recipes">
+            {% for r in can_cook %}
+              <li>
+                <strong>{{ r.name }}</strong>
+                <span class="ingredients">{{ r.have|join(", ") }}</span>
+                {% if r.saves %}<span class="badge">saves {{ r.saves }} expiring item{{ "s" if r.saves > 1 }}</span>{% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        {% if almost %}
+          <h3>Almost there</h3>
+          <ul class="recipes">
+            {% for r in almost %}
+              <li>
+                <strong>{{ r.name }}</strong>
+                <span class="ingredients">{{ r.coverage }}% - missing {{ r.missing|join(", ") }}</span>
+                {% if r.saves %}<span class="badge">saves {{ r.saves }} expiring item{{ "s" if r.saves > 1 }}</span>{% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      {% else %}
+        <p class="empty">No recipe matches yet. Add more ingredients.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Waste over time</h2>
+      {% if chart.has_data %}
+        <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" class="waste-chart" role="img" aria-label="Items used and wasted per month">
+          <line x1="0" y1="{{ chart.baseline }}" x2="{{ chart.width }}" y2="{{ chart.baseline }}" class="axis"/>
+          {% for b in chart.bars %}
+            <rect x="{{ b.ux }}" y="{{ b.uy }}" width="24" height="{{ b.uh }}" class="bar-used">
+              <title>{{ b.label }}: {{ b.used }} used</title>
+            </rect>
+            <rect x="{{ b.wx }}" y="{{ b.wy }}" width="24" height="{{ b.wh }}" class="bar-wasted">
+              <title>{{ b.label }}: {{ b.wasted }} wasted ({{ currency }}{{ "%.0f"|format(b.cost) }})</title>
+            </rect>
+            {% if b.used %}<text x="{{ b.ux + 12 }}" y="{{ b.uy - 4 }}" class="val">{{ b.used }}</text>{% endif %}
+            {% if b.wasted %}<text x="{{ b.wx + 12 }}" y="{{ b.wy - 4 }}" class="val">{{ b.wasted }}</text>{% endif %}
+            <text x="{{ b.cx }}" y="{{ chart.baseline + 18 }}" class="month">{{ b.label }}</text>
+          {% endfor %}
+        </svg>
+        <p class="legend"><span class="dot used-dot"></span> Used &nbsp; <span class="dot wasted-dot"></span> Wasted</p>
+      {% else %}
+        <p class="empty">No history yet. Mark items as used or wasted and your chart will appear.</p>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>
